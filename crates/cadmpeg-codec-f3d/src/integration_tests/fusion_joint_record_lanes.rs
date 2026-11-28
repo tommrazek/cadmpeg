@@ -45,3 +45,27 @@ fn joint_record_lanes_select_the_joint_kind_and_limits() {
     assert!((linear["maximum"].as_f64().unwrap() - 20.0).abs() < 1e-12);
     assert!(kinds[1].get("angular_limits").is_none(), "{:#}", kinds[1]);
 }
+
+#[test]
+fn joint_record_lanes_name_the_joint_axis() {
+    let result =
+        decode(include_bytes!("../../../../corpus/f3d/joint_record_lane_axes.f3d").to_vec());
+    let wire = cadmpeg_test_support::wire::in_memory_json(result.ir());
+    let names = wire["model"]["assembly_joints"]
+        .as_array()
+        .expect("assembly joints")
+        .iter()
+        .map(|joint| {
+            joint["operands"]["value"]["kind"]["kind"]
+                .as_str()
+                .expect("kind")
+                .to_owned()
+        })
+        .collect::<Vec<_>>();
+    // Revolute x and y, slider x and y, then two planar joints, which have no
+    // paired joint kind.
+    assert_eq!(
+        names,
+        ["revolute", "revolute", "slider", "slider", "fixed", "fixed"]
+    );
+}
