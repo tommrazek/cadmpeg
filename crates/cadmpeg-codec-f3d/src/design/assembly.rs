@@ -1400,9 +1400,14 @@ fn joint_motion_kind(
             limits: limits(10.0, "translation")?,
         }),
         // Joint-record lanes: rotation about z, then translation along it.
-        [2, 8] if !motion.lane_limits.get(1).copied().unwrap_or(true) => {
+        // Limits are read for single-lane joints only: a cylindrical joint
+        // with a limited lane is not confirmed.
+        [2, 8]
+            if !motion.lane_limits.is_empty()
+                && motion.lane_limits.iter().all(|limited| !limited) =>
+        {
             Ok(JointMotionKind::Cylindrical {
-                angular_limits: limits(1.0, "rotation")?,
+                angular_limits: None,
             })
         }
         // Joint-record lanes: the three rotations of a ball.
@@ -2013,6 +2018,7 @@ fn unique_scope<'a>(
 mod tests {
     use cadmpeg_core::serde_erase::json;
 
+    mod lane_kinds;
     mod placement_owner_run;
 
     /// A linear limit owner stores centimetres and an angular one radians
