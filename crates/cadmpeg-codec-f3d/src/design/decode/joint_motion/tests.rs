@@ -481,6 +481,7 @@ fn only_an_aligned_scope_of_the_stream_without_a_motion_takes_its_kinds_motion()
         motion_byte_offset: 0,
         freedoms: Vec::new(),
         entry_words: Vec::new(),
+        lane_limits: Vec::new(),
         limits: None,
     };
     assert_eq!(

@@ -203,6 +203,7 @@ fn motion(ordinal: u32, codes: &[u32], lanes: Option<DesignJointLimitLanes>) -> 
             .map(|&value| Located { value, offset: 0 })
             .collect(),
         entry_words: Vec::new(),
+        lane_limits: Vec::new(),
         limits: lanes,
     }
 }

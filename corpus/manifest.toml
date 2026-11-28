@@ -2638,7 +2638,6 @@ notes = "CC0 Part Design. Sketch1 on XY holds four squares, each extruded as a n
 
 [[file]]
 filename = "f3d/joint_revolute_limits.f3d"
-filename = "f3d/joint_record_freedom_lanes.f3d"
 format = "f3d"
 dialect = "f3d:manifest-3-2-0-0"
 author = "tommrazek"
@@ -2648,6 +2647,14 @@ acquisition_date = "2026-11-26"
 license = "CC0-1.0"
 sha256 = "b8b10e17fca95332e87f077077961f97782ae17d0f65300d7218503bc277eb7a"
 notes = "CC0 Part Design with two components, each with one extruded body, joined by a revolute joint with angle limits -30 to 60 degrees; the second component stands turned by 40 degrees. Its Assemble scope stores two associated tail references (the scope and its second connector's construction) and a closing self-reference."
+
+[[file]]
+filename = "f3d/joint_record_freedom_lanes.f3d"
+format = "f3d"
+dialect = "f3d:manifest-3-2-0-0"
+author = "tommrazek"
+authoring_app = "Autodesk Fusion"
+authoring_app_version = "unknown"
 acquisition_date = "2026-11-28"
 license = "CC0-1.0"
 sha256 = "db694f0f4489d8494e91ffd38701c775031868b964e7114596d744ef7c615f27"
