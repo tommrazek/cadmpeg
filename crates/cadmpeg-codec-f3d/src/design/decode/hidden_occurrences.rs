@@ -118,6 +118,11 @@ fn decode_stream_with_records(
         let Some(path) = occurrence_path(body, occurrences) else {
             continue;
         };
+        if occurrence_ids(body).is_some_and(|ids| ids.len() > 1) {
+            // The record hides an occurrence nested inside the design its
+            // last carrier instantiates, not that carrier's occurrence.
+            continue;
+        }
         let Some((&target, ancestors)) = path.split_last() else {
             continue;
         };
@@ -135,6 +140,33 @@ fn decode_stream_with_records(
         });
     }
     out
+}
+
+/// The 37-byte trailer that closes a hidden-occurrence record.
+pub(super) const TRAILER: [u8; 37] = [
+    1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 5, 0, 0, 0, 0,
+    0, 0, 0, 0, 0,
+];
+
+/// The occurrence-identity path a record body stores just before its
+/// trailer: `u8 3`, a positive u32 count and that many u32 occurrence
+/// identities, outermost first. One identity names the target occurrence
+/// itself; more name an occurrence nested inside the design it instantiates.
+/// `None` when the body does not end with that form.
+fn occurrence_ids(body: &[u8]) -> Option<Vec<u32>> {
+    let end = body.len().checked_sub(TRAILER.len())?;
+    if body[end..] != TRAILER {
+        return None;
+    }
+    (1..=16usize).find_map(|count| {
+        let start = end.checked_sub(5 + 4 * count)?;
+        if body[start] != 3 || View::u32_le_at(body, start + 1)? != u32::try_from(count).ok()? {
+            return None;
+        }
+        (0..count)
+            .map(|k| View::u32_le_at(body, start + 5 + 4 * k))
+            .collect()
+    })
 }
 
 /// The occurrence carriers a record body names, in order. The body starts

@@ -252,3 +252,44 @@ fn a_hidden_record_names_an_external_occurrence_by_its_placement_carrier() {
     let decoded = decode_stream(&bytes, STREAM, &set(&[11]), &set(&[30, 50]));
     assert_eq!(decoded[0].target, 50);
 }
+
+/// A hidden-occurrence record as Fusion writes it: the marked carrier path,
+/// then the occurrence-identity path (`u8 3`, its u32 count and identities)
+/// and the 37-byte trailer.
+fn hidden_record_with_ids(out: &mut Vec<u8>, record_index: u32, references: &[u32], ids: &[u32]) {
+    header(out, record_index);
+    out.extend_from_slice(&[0; 8]);
+    out.push(1);
+    out.extend_from_slice(&u32::try_from(references.len()).unwrap().to_le_bytes());
+    for &target in references {
+        reference(out, target);
+    }
+    out.extend_from_slice(&[0x0c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]);
+    out.push(3);
+    out.extend_from_slice(&u32::try_from(ids.len()).unwrap().to_le_bytes());
+    for &id in ids {
+        out.extend_from_slice(&id.to_le_bytes());
+    }
+    out.extend_from_slice(&super::TRAILER);
+}
+
+#[test]
+fn a_one_identity_path_hides_the_named_occurrence() {
+    let mut bytes = Vec::new();
+    hidden_record_with_ids(&mut bytes, 11, &[30], &[27]);
+    filler_record(&mut bytes, 12);
+    let decoded = decode_stream(&bytes, STREAM, &set(&[11]), &set(&[30]));
+    assert_eq!(decoded.len(), 1);
+    assert_eq!(decoded[0].target, 30);
+}
+
+#[test]
+fn a_nested_identity_path_does_not_hide_the_containing_occurrence() {
+    // The record names carrier 30, but its identity path [26, 5] reaches the
+    // occurrence 5 inside the design that occurrence 26 instantiates: the
+    // occurrence of carrier 30 itself stays displayed.
+    let mut bytes = Vec::new();
+    hidden_record_with_ids(&mut bytes, 11, &[30], &[26, 5]);
+    filler_record(&mut bytes, 12);
+    assert!(decode_stream(&bytes, STREAM, &set(&[11]), &set(&[30])).is_empty());
+}
