@@ -601,3 +601,83 @@ fn a_captured_base_feature_keeps_its_component_when_its_consumer_moves() {
     follow_consumed_inputs(&mut model, vec![(consumer, target)], &BTreeMap::new()).unwrap();
     assert_eq!(model.features[0].product_definition, Some(source));
 }
+
+/// A history state of `id` with no link metadata; the fixture links its
+/// states from newest to oldest.
+fn history_state(history: &str, state_id: i64, node: i64) -> crate::test_support::history::State {
+    (
+        crate::history_records::AsmDeltaState {
+            id: format!("{history}:state-{state_id}"),
+            parent: history.into(),
+            byte_offset: 0,
+            state_id,
+            version_flag: 1,
+            state_flag: 0,
+            previous_ref: None,
+            next_ref: None,
+            node_index: node,
+            partner_ref: None,
+            owner_ref: 0,
+            bulletin_boards: Vec::new(),
+            records: Vec::new(),
+            transition: None,
+        },
+        None,
+        Vec::new(),
+    )
+}
+
+#[test]
+fn product_history_owner_follows_the_component_that_creates_the_edited_body() {
+    // Component A's naming space precedes record 20, which creates its body
+    // in history "a" (state 2). Component B's naming space follows at 30, and
+    // record 40 edits A's body again (state 2 to 3) after it; record 50
+    // creates B's own body in history "b". The naming-space position puts
+    // record 40 in B; the body history it continues puts it in A.
+    let mut native = native();
+    let scope = |record: u32, previous: i64, state: i64| {
+        let mut scope = DesignParameterScope::empty(
+            &format!("f3d:Design/BulkStream.dat:design-parameter-scope#{record}"),
+            DesignFeatureKind::Extrude,
+            record,
+        );
+        scope
+            .try_edit(|draft| {
+                draft.previous_history_state_id = Some(previous);
+                draft.history_state_id = Some(state);
+                draft.layout_fixture_tail();
+            })
+            .unwrap();
+        scope
+    };
+    native.design_parameter_scopes = vec![scope(20, 1, 2), scope(40, 2, 3), scope(50, 1, 5)];
+    native.asm_histories = vec![
+        crate::test_support::history::history(
+            "a".into(),
+            0,
+            None,
+            false,
+            vec![
+                history_state("a", 3, 0),
+                history_state("a", 2, 1),
+                history_state("a", 1, 2),
+            ],
+        ),
+        crate::test_support::history::history(
+            "b".into(),
+            0,
+            None,
+            false,
+            vec![history_state("b", 5, 0), history_state("b", 1, 1)],
+        ),
+    ];
+    let mut model = model(&native);
+    let mut losses = Vec::new();
+    attach(&native, &mut model, &mut losses).unwrap();
+    let a = &model.product_definitions[0].id;
+    let b = &model.product_definitions[1].id;
+    let owner = |k: usize| model.features[k].product_definition.as_ref();
+    assert_eq!(owner(0), Some(a));
+    assert_eq!(owner(1), Some(a));
+    assert_eq!(owner(2), Some(b));
+}

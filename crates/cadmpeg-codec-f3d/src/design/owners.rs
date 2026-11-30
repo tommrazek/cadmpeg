@@ -92,6 +92,7 @@ fn attach_with_implicit_roots(
         );
         owners.insert(scope.id.as_str(), owner);
     }
+    follow_body_histories(native, &mut owners);
     for feature in &mut ir.model.features {
         feature.product_definition = feature
             .native_ref
@@ -425,6 +426,65 @@ fn follow_consumed_inputs(
         }
     }
     Ok(())
+}
+
+/// A body's ASM history belongs to one component: the scope that creates the
+/// body (the earliest history state of that history among the feature
+/// scopes) names it, and every later scope that edits the body sits in that
+/// component's timeline. The naming-space position of a scope is only a
+/// record-order bound, and a component edited again after a later component
+/// was created leaves its scopes past that component's naming space. Each
+/// feature scope bound to a history therefore takes the owner of the
+/// history's creating scope when that owner is resolved.
+fn follow_body_histories(
+    native: &F3dNative,
+    owners: &mut BTreeMap<&str, Option<ProductDefinitionId>>,
+) {
+    if native.asm_histories.is_empty() {
+        return;
+    }
+    let bound = crate::history::scope_histories::bind_scope_histories(
+        &native.design_parameter_scopes,
+        &native.design_body_bindings,
+        &native.design_body_recipe_operands,
+        crate::history::edge_recipe_scope::Sources {
+            operands: &native.design_edge_operands,
+            recipes: &native.construction_recipes,
+            tags: &native.persistent_subentity_tags,
+        },
+        &native.asm_histories,
+        &mut Vec::new(),
+    );
+    let mut by_history = BTreeMap::<(&str, &str), Vec<(i64, &str)>>::new();
+    for scope in &native.design_parameter_scopes {
+        let (Some(history), Some(state), Some(stream)) = (
+            bound.get(&scope.id),
+            scope.history_state_id(),
+            native_stream(&scope.id),
+        ) else {
+            continue;
+        };
+        if owners.contains_key(scope.id.as_str()) {
+            by_history
+                .entry((stream, history.as_str()))
+                .or_default()
+                .push((state, scope.id.as_str()));
+        }
+    }
+    for scopes in by_history.values_mut() {
+        scopes.sort_unstable();
+        let Some(Some(creator)) = scopes.first().and_then(|(_, id)| owners.get(id)).cloned() else {
+            continue;
+        };
+        for &(_, id) in scopes.iter().skip(1) {
+            let Some(owner) = owners.get_mut(id) else {
+                continue;
+            };
+            if owner.as_ref().is_some_and(|owner| owner != &creator) {
+                *owner = Some(creator.clone());
+            }
+        }
+    }
 }
 
 fn resolve(
