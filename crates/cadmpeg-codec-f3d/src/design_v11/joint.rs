@@ -559,7 +559,7 @@ impl<'a> Site<'_, 'a> {
                     },
                     joints: Some(self.coupled(joints)?),
                 },
-                false,
+                None,
                 NativeOptions::new(),
                 NativeOptions::new(),
             ),
@@ -569,10 +569,7 @@ impl<'a> Site<'_, 'a> {
             | JointForm::Cylindrical { .. }
             | JointForm::Ball => {
                 let freedom = freedom(form, source.motion);
-                let unturn = matches!(form, JointForm::Revolute { .. })
-                    && source
-                        .motion
-                        .is_some_and(|motion| freedom_codes(motion) == [1]);
+                let unturn = turned_axis(form, &freedom);
                 let mut native_options = NativeOptions::new();
                 let mut source_settings = NativeOptions::new();
                 let limits = limits(
@@ -601,10 +598,11 @@ impl<'a> Site<'_, 'a> {
         }
         let connector = |index: usize| {
             let connector = &joint.connectors[index];
-            let frame = if unturn {
-                unturned(connector.frame).ok_or("its frame does not turn back")?
-            } else {
-                connector.frame
+            let frame = match unturn {
+                Some(axis) => {
+                    unturned(connector.frame, axis).ok_or("its frame does not turn back")?
+                }
+                None => connector.frame,
             };
             self.connector(connector, frame)
                 .ok_or("its connector names no pick")
@@ -859,16 +857,26 @@ enum Freedom {
 
 impl Freedom {
     /// The freedom of a motion's codes; a motion record stores one code or
-    /// more. Codes `2, 8` and `3, 4, 5` read only from joint-record lanes
-    /// none of which is limited (§3.1 Assembly operands).
+    /// more. Codes `0`, `1` and `2` rotate about the local x, y and z axes and
+    /// `6`, `7` and `8` translate along them; a motion record confirms `1`,
+    /// `2` and `8` only. A rotation with the translation along its axis, and
+    /// `3, 4, 5`, read only from joint-record lanes none of which is limited
+    /// (§3.1 Assembly operands).
     fn of(motion: &DesignJointMotion) -> Self {
-        let lanes = crate::design::assembly::unlimited_lanes(motion);
+        let lanes = !motion.lane_limits.is_empty();
+        let unlimited = crate::design::assembly::unlimited_lanes(motion);
+        let axis = |code: u32| match code {
+            0 => FrameAxis::X,
+            1 => FrameAxis::Y,
+            _ => FrameAxis::Z,
+        };
         match freedom_codes(motion).as_slice() {
-            [1] => Self::Rotation(FrameAxis::Y),
-            [2] => Self::Rotation(FrameAxis::Z),
-            [8] => Self::Translation(FrameAxis::Z),
-            [2, 8] if lanes => Self::Cylindrical(FrameAxis::Z),
-            [3, 4, 5] if lanes => Self::Ball,
+            [code @ 0..=2] if lanes || matches!(code, 1 | 2) => Self::Rotation(axis(*code)),
+            [code @ 6..=8] if lanes || *code == 8 => Self::Translation(axis(*code - 6)),
+            [rotation @ 0..=2, translation] if *translation == *rotation + 6 && unlimited => {
+                Self::Cylindrical(axis(*rotation))
+            }
+            [3, 4, 5] if unlimited => Self::Ball,
             codes => Self::Native(nonblank_literal!(
                 "f3d:freedom:{}",
                 codes
@@ -1055,14 +1063,38 @@ fn axis_bounds<Q>(min: f64, max: f64, value: impl Fn(f64) -> Option<Q>) -> Optio
     (min.is_some() || max.is_some()).then_some(Bounds { min, max })
 }
 
+/// The local axis that the scope joint turned its connector frames to make
+/// z: the axis of a revolute, slider or cylindrical joint's freedom when it
+/// is x or y. A fixed form is not turned.
+fn turned_axis(form: &JointForm, freedom: &Freedom) -> Option<FrameAxis> {
+    let turned = matches!(
+        form,
+        JointForm::Revolute { .. } | JointForm::Slider { .. } | JointForm::Cylindrical { .. }
+    );
+    match freedom {
+        Freedom::Rotation(axis) | Freedom::Translation(axis) | Freedom::Cylindrical(axis)
+            if turned && *axis != FrameAxis::Z =>
+        {
+            Some(*axis)
+        }
+        _ => None,
+    }
+}
+
 /// The frame as stored, from the frame an assembly joint turned so that
-/// its y axis became its z axis (axes (x, -z, y)).
-fn unturned(frame: Transform) -> Option<Transform> {
+/// its `axis` became its z axis: axes (x, -z, y) for y, (y, z, x) for x.
+fn unturned(frame: Transform, axis: FrameAxis) -> Option<Transform> {
     let mut rows = frame.affine_rows();
     for row in &mut rows {
-        let (turned_y, turned_z) = (row[1], row[2]);
-        row[1] = turned_z;
-        row[2] = -turned_y;
+        let (first, second, third) = (row[0], row[1], row[2]);
+        if axis == FrameAxis::X {
+            row[0] = third;
+            row[1] = first;
+            row[2] = second;
+        } else {
+            row[1] = third;
+            row[2] = -second;
+        }
     }
     Transform::affine(rows)
 }

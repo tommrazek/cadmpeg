@@ -95,3 +95,36 @@ fn joint_record_lanes_select_the_joint_kind_and_limits() {
     assert!((minimum + 5.0).abs() < 1e-12);
     assert!((maximum - 20.0).abs() < 1e-12);
 }
+
+/// T10's controlled save: joints about and along the local x and y axes
+/// settle lane codes `0`, `1`, `6` and `7`.
+#[test]
+fn joint_record_lanes_name_the_joint_axis() {
+    let result =
+        decode(include_bytes!("../../../../corpus/f3d/joint_record_lane_axes.f3d").to_vec());
+    let validation =
+        cadmpeg_ir::validate_neutral(result.ir(), result.report().losses.clone()).unwrap();
+    assert!(validation.is_ok(), "{validation:#?}");
+    let motions = joint_motions(result.ir())
+        .into_iter()
+        .map(|(motion, _)| motion)
+        .collect::<Vec<_>>();
+    let native = |codes: &str| {
+        JointMotion::Native(
+            cadmpeg_core::text::NonBlankString::new(format!("f3d:freedom:{codes}")).unwrap(),
+        )
+    };
+    // Revolute about x and y, slider along x and y, then planar joints with
+    // x and y normals, which stay native.
+    assert_eq!(
+        motions,
+        [
+            JointMotion::Revolute { axis: FrameAxis::X },
+            JointMotion::Revolute { axis: FrameAxis::Y },
+            JointMotion::Slider { axis: FrameAxis::X },
+            JointMotion::Slider { axis: FrameAxis::Y },
+            native("0,7,8"),
+            native("1,6,8"),
+        ],
+    );
+}

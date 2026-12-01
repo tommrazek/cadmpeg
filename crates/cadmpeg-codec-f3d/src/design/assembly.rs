@@ -1340,13 +1340,13 @@ pub(crate) fn scope_joint_motions<'a>(
 /// The kind a motion's freedoms and limit lanes select, or the reason they
 /// select none.
 enum JointMotionKind {
-    /// Rotation about the connector z axis; `turn_y_to_z` when the freedom is
-    /// about the joint's local y axis.
-    Revolute { turn_y_to_z: bool },
-    /// Translation along the connector z axis.
-    Slider,
-    /// Rotation about and translation along the connector z axis.
-    Cylindrical,
+    /// Rotation about the joint's local `axis` (0 x, 1 y, 2 z), which the
+    /// connector frames are turned to make their z axis.
+    Revolute { axis: u32 },
+    /// Translation along the joint's local `axis`.
+    Slider { axis: u32 },
+    /// Rotation about and translation along the joint's local `axis`.
+    Cylindrical { axis: u32 },
     /// Rotation about the connector origin.
     Ball,
 }
@@ -1398,27 +1398,45 @@ fn joint_motion_kind(
             .ok_or_else(|| format!("{what} limits are not ordered")),
         None => Ok(()),
     };
+    let lanes = !motion.lane_limits.is_empty();
     match codes.as_slice() {
-        [code @ (1 | 2)] => {
+        // Codes 0, 1 and 2 rotate about the local x, y and z axes; 6, 7 and
+        // 8 translate along them. A motion record confirms codes 1, 2 and 8
+        // only; the other axes come from joint-record lanes.
+        [code @ 0..=2] if lanes || matches!(code, 1 | 2) => {
             ordered(1.0, "rotation")?;
-            Ok(JointMotionKind::Revolute {
-                turn_y_to_z: *code == 1,
-            })
+            Ok(JointMotionKind::Revolute { axis: *code })
         }
-        [8] => {
+        [code @ 6..=8] if lanes || *code == 8 => {
             ordered(10.0, "translation")?;
-            Ok(JointMotionKind::Slider)
+            Ok(JointMotionKind::Slider { axis: *code - 6 })
         }
-        // Joint-record lanes: rotation about z, then translation along it.
-        // Limits are read for single-lane joints only: a cylindrical joint
-        // with a limited lane is not confirmed.
-        [2, 8] if unlimited_lanes(motion) => Ok(JointMotionKind::Cylindrical),
+        // Joint-record lanes: rotation about an axis, then translation along
+        // it. Limits are read for single-lane joints only: a cylindrical
+        // joint with a limited lane is not confirmed.
+        [rotation @ 0..=2, translation]
+            if *translation == *rotation + 6 && unlimited_lanes(motion) =>
+        {
+            Ok(JointMotionKind::Cylindrical { axis: *rotation })
+        }
         // Joint-record lanes: the three rotations of a ball.
         // Only joint-record lanes confirm the ball's codes; a motion record
         // has no lanes.
         [3, 4, 5] if unlimited_lanes(motion) => Ok(JointMotionKind::Ball),
         codes => Err(format!("freedom codes {codes:?}")),
     }
+}
+
+/// Turn a connector frame so that its local x axis becomes its z axis: the
+/// new axes are (y, z, x).
+fn turn_frame_x_to_z(mut rows: [[f64; 4]; 4]) -> [[f64; 4]; 4] {
+    for row in &mut rows {
+        let (x, y, z) = (row[0], row[1], row[2]);
+        row[0] = y;
+        row[1] = z;
+        row[2] = x;
+    }
+    rows
 }
 
 /// Turn a connector frame so that its local y axis becomes its z axis: the
@@ -1578,47 +1596,54 @@ fn project_assembly_joint(
         offset,
         limits,
     };
-    let (form, turn_y_to_z, undecoded) = match motion.map(joint_motion_kind) {
-        None => (fixed, false, None),
-        Some(Err(reason)) => (fixed, false, Some(reason)),
-        Some(Ok(_)) if limits.is_some() => {
-            (fixed, false, Some("scope and motion limits".to_owned()))
-        }
-        Some(Ok(JointMotionKind::Revolute { turn_y_to_z })) => {
+    // The local axis that the connector frames are turned to make z.
+    let (form, turn_axis, undecoded) = match motion.map(joint_motion_kind) {
+        None => (fixed, 2, None),
+        Some(Err(reason)) => (fixed, 2, Some(reason)),
+        Some(Ok(_)) if limits.is_some() => (fixed, 2, Some("scope and motion limits".to_owned())),
+        Some(Ok(JointMotionKind::Revolute { axis })) => {
             if alignment.offset().iter().any(|value| *value != 0.0) {
                 (
                     fixed,
-                    false,
+                    2,
                     Some("revolute with a translation offset".to_owned()),
                 )
             } else {
-                (JointForm::Revolute { angle }, turn_y_to_z, None)
+                (JointForm::Revolute { angle }, axis, None)
             }
         }
-        Some(Ok(JointMotionKind::Cylindrical)) => {
-            if alignment.offset()[..2].iter().any(|value| *value != 0.0) {
+        Some(Ok(JointMotionKind::Cylindrical { axis })) => {
+            if alignment.offset()[..2].iter().any(|value| *value != 0.0)
+                || (axis != 2 && alignment.offset()[2] != 0.0)
+            {
                 (
                     fixed,
-                    false,
+                    2,
                     Some("cylindrical with an offset across its axis".to_owned()),
                 )
             } else {
-                (JointForm::Cylindrical { angle, offset }, false, None)
+                (JointForm::Cylindrical { angle, offset }, axis, None)
             }
         }
         Some(Ok(JointMotionKind::Ball)) => {
             if alignment.angle().abs() > 0.0 || alignment.offset().iter().any(|value| *value != 0.0)
             {
-                (fixed, false, Some("ball with an offset".to_owned()))
+                (fixed, 2, Some("ball with an offset".to_owned()))
             } else {
-                (JointForm::Ball, false, None)
+                (JointForm::Ball, 2, None)
             }
         }
-        Some(Ok(JointMotionKind::Slider)) => {
+        Some(Ok(JointMotionKind::Slider { axis })) => {
             if alignment.angle().abs() > 0.0 {
-                (fixed, false, Some("slider with an angle offset".to_owned()))
+                (fixed, 2, Some("slider with an angle offset".to_owned()))
+            } else if axis != 2 && alignment.offset().iter().any(|value| *value != 0.0) {
+                (
+                    fixed,
+                    2,
+                    Some("slider off the z axis with a translation offset".to_owned()),
+                )
             } else {
-                (JointForm::Slider { offset }, false, None)
+                (JointForm::Slider { offset }, axis, None)
             }
         }
     };
@@ -1626,10 +1651,10 @@ fn project_assembly_joint(
         return Err(CodecError::NotImplemented(reason.clone()));
     }
     let frame = |rows: [[f64; 4]; 4]| {
-        super::components::neutral_transform(if turn_y_to_z {
-            turn_frame_y_to_z(rows)
-        } else {
-            rows
+        super::components::neutral_transform(match turn_axis {
+            0 => turn_frame_x_to_z(rows),
+            1 => turn_frame_y_to_z(rows),
+            _ => rows,
         })
     };
     let first_frame = frame(frames[0].transform.rows())?;

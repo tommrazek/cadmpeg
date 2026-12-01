@@ -37,8 +37,15 @@ fn lane_kinds_need_lanes_without_limits() {
     };
     assert!(matches!(
         kind(&[2, 8], &[false, false], 0),
-        Ok(crate::design::assembly::JointMotionKind::Cylindrical)
+        Ok(crate::design::assembly::JointMotionKind::Cylindrical { axis: 2 })
     ));
+    assert!(matches!(
+        kind(&[0, 6], &[false, false], 0),
+        Ok(crate::design::assembly::JointMotionKind::Cylindrical { axis: 0 })
+    ));
+    assert!(kind(&[0, 6], &[true, false], 1).is_err());
+    // A rotation with a translation along another axis is no cylindrical.
+    assert!(kind(&[0, 7], &[false, false], 0).is_err());
     // A limited first lane of a cylindrical joint, as well as a limited
     // second one, is not projected.
     assert!(kind(&[2, 8], &[true, false], 1).is_err());
