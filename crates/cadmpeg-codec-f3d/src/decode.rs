@@ -2182,11 +2182,11 @@ fn refresh_parameter_unit_loss(
         .filter(|parameter| {
             matches!(
                 parameter.kind,
-                cadmpeg_ir::design::units::ValueKind::Integer
+                Some(cadmpeg_ir::design::units::ValueKind::Integer)
             ) || (parameter.unit.is_some()
                 && matches!(
                     parameter.kind,
-                    cadmpeg_ir::design::units::ValueKind::Quantity(_)
+                    Some(cadmpeg_ir::design::units::ValueKind::Quantity(_))
                 ))
         })
         .filter_map(|parameter| parameter.native_ref.as_deref())
@@ -6386,6 +6386,7 @@ fn populate_annotations(
                 0,
                 Some(appearance.schema.as_deref().unwrap_or("appearance")),
             );
+            cadmpeg_protein::appearance::mark_mappings_inferred(&mut annotations, appearance)?;
         }
     }
     for binding in &ir.model.appearance_bindings {

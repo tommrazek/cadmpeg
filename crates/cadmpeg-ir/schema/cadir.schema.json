@@ -1698,7 +1698,7 @@
           "$ref": "#/$defs/AppearancePrecedence"
         },
         "source_entity_id": {
-          "description": "Fusion design-entity id, such as `0_985`.",
+          "description": "The source's own identity of the object the appearance is assigned to.\nIt is not the id of a native record.",
           "type": "string"
         },
         "visible": {
@@ -2290,10 +2290,6 @@
         "root": {
           "description": "The root: a body in the tree, or an occurrence or a definition that\nholds the tree.",
           "$ref": "#/$defs/PhysicsTargetInstanceTarget"
-        },
-        "native_ref": {
-          "description": "Format-native record supplying this articulation.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -3705,8 +3701,8 @@
       "type": "object",
       "properties": {
         "radius": {
-          "description": "The radius.",
-          "$ref": "#/$defs/Dimension_PositiveLength_ParameterId"
+          "description": "The radius; an inside radius of 0 is a sharp bend.",
+          "$ref": "#/$defs/Dimension_NonNegativeLength_ParameterId"
         },
         "radius_side": {
           "description": "Which radius `radius` is. `None` is not stated, and no writer defaults\nit.",
@@ -3777,7 +3773,7 @@
           "description": "The column of inside radii.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/PositiveLength"
+            "$ref": "#/$defs/NonNegativeLength"
           }
         },
         "angles": {
@@ -4381,20 +4377,6 @@
             "kind": {
               "type": "string",
               "const": "compound"
-            }
-          },
-          "required": [
-            "kind"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "description": "Joins the target and the tool, then removes each piece of one operand\nthat lies outside the other operand's material and that the other\noperand encloses in some plane.",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "const": "union_trim"
             }
           },
           "required": [
@@ -6636,10 +6618,6 @@
         "material": {
           "description": "The contact material.",
           "$ref": "#/$defs/PhysicalMaterialId"
-        },
-        "native_ref": {
-          "description": "Format-native record supplying this collider.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -8155,7 +8133,7 @@
             },
             "radius": {
               "description": "The bend's inner radius; `None` takes `bend.radius`.",
-              "$ref": "#/$defs/Dimension_PositiveLength_ParameterId"
+              "$ref": "#/$defs/Dimension_NonNegativeLength_ParameterId"
             }
           },
           "additionalProperties": false,
@@ -10528,16 +10506,10 @@
           "$ref": "#/$defs/PmiId"
         },
         "precedence": {
-          "description": "Precedence within the datum system, starting at one.",
+          "description": "Precedence within the datum system, starting at one. References with\none precedence form one compartment, a common datum where there are\nseveral.",
           "type": "integer",
           "format": "uint32",
           "minimum": 1
-        },
-        "common_group": {
-          "description": "Identity of a common-datum group within this datum system. References\nwith the same precedence and group form one simultaneous compartment.",
-          "type": "integer",
-          "format": "uint32",
-          "minimum": 0
         },
         "modifiers": {
           "description": "Datum-reference modifiers: AP242 names, `name:value`, or `codec:name`.",
@@ -10553,13 +10525,6 @@
         "precedence",
         "modifiers"
       ]
-    },
-    "DatumReferences": {
-      "description": "Ordered datum references with consistent precedence compartments.",
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/DatumReference"
-      }
     },
     "DatumTargetForm": {
       "description": "Geometric form of a datum target feature, with its size. The placement of\nthe target gives its center and axes.",
@@ -12629,7 +12594,7 @@
           "$ref": "#/$defs/NonBlankString"
         },
         "kind": {
-          "description": "The declared quantity.",
+          "description": "The declared quantity. `None` states that the source does not say it\nor the decoder has not read it: the value is the source's number,\nunconverted, with meaning only to a writer of the same codec.",
           "$ref": "#/$defs/ValueKind"
         },
         "unit": {
@@ -12692,7 +12657,6 @@
       "required": [
         "id",
         "scope",
-        "kind",
         "definition",
         "native_options",
         "source_settings"
@@ -14976,10 +14940,10 @@
           "$ref": "#/$defs/DrawingDefinition"
         },
         "assets": {
-          "description": "The records of the embedded files the source record names, in source\norder: a template's file, a section's hatch patterns.",
+          "description": "The files the source record names, in source order: a template's\nfile, a section's hatch patterns.",
           "type": "array",
           "items": {
-            "$ref": "#/$defs/Identity"
+            "$ref": "#/$defs/AssetId"
           }
         },
         "native_ref": {
@@ -22759,7 +22723,7 @@
                 },
                 "gap": {
                   "description": "The tight gap the source stores, where it stores one.",
-                  "$ref": "#/$defs/Dimension_PositiveLength_ParameterId"
+                  "$ref": "#/$defs/Dimension_NonNegativeLength_ParameterId"
                 }
               },
               "additionalProperties": false
@@ -25154,8 +25118,8 @@
           "$ref": "#/$defs/NonNegativeReal"
         },
         "max_force": {
-          "description": "The limit of the output; `None` is unlimited.",
-          "$ref": "#/$defs/PositiveReal"
+          "description": "The limit of the output; 0 is no output and `None` is unlimited.",
+          "$ref": "#/$defs/NonNegativeReal"
         }
       },
       "additionalProperties": false,
@@ -29683,10 +29647,6 @@
           "items": {
             "$ref": "#/$defs/ToolPocket"
           }
-        },
-        "native_ref": {
-          "description": "The source's own reference to its record.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -29725,10 +29685,6 @@
           "items": {
             "$ref": "#/$defs/ProcessGeometry"
           }
-        },
-        "native_ref": {
-          "description": "The source's own reference to its record.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -29960,10 +29916,6 @@
         "material": {
           "description": "The material of the target.",
           "$ref": "#/$defs/PhysicalMaterialId"
-        },
-        "native_ref": {
-          "description": "Format-native record supplying these properties.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -30316,6 +30268,24 @@
             "kind": {
               "type": "string",
               "const": "view"
+            },
+            "value": {
+              "$ref": "#/$defs/DrawingId"
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "description": "Lengths on this sheet.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sheet"
             },
             "value": {
               "$ref": "#/$defs/DrawingId"
@@ -31636,7 +31606,7 @@
           "additionalProperties": false
         },
         {
-          "description": "An arc move. An arc whose `to` leaves the plane through its start\nnormal to `normal` is helical.",
+          "description": "An arc move. An arc whose `to` leaves the plane through its start\nnormal to `normal` is helical. One whose `to` and start have the same\nprojection on that plane is one full turn.",
           "type": "object",
           "properties": {
             "kind": {
@@ -32040,7 +32010,7 @@
           "additionalProperties": false
         },
         {
-          "description": "An arc move. An arc whose `to` leaves the plane through its start\nnormal to `normal` is helical.",
+          "description": "An arc move. An arc whose `to` leaves the plane through its start\nnormal to `normal` is helical. One whose `to` and start have the same\nprojection on that plane is one full turn.",
           "type": "object",
           "properties": {
             "kind": {
@@ -35253,10 +35223,6 @@
         "body": {
           "description": "The program's statements.",
           "$ref": "#/$defs/ProgramBody"
-        },
-        "native_ref": {
-          "description": "The program's native record.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -37181,10 +37147,6 @@
         "restitution": {
           "description": "Coefficient of restitution.",
           "$ref": "#/$defs/NonNegativeReal"
-        },
-        "native_ref": {
-          "description": "Format-native record supplying this material.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -37215,10 +37177,6 @@
         "gravity_magnitude": {
           "description": "The magnitude of gravity in millimetres per square second. Absent\nwhen the source states none: gravity is then standard gravity.",
           "$ref": "#/$defs/NonNegativeReal"
-        },
-        "native_ref": {
-          "description": "Format-native record supplying this scene.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -38069,6 +38027,10 @@
                 "at": {
                   "description": "A point in the plane.",
                   "$ref": "#/$defs/FiniteCoordinates2"
+                },
+                "rotation": {
+                  "description": "The rotation from the plane's x axis, counterclockwise about its z\naxis.",
+                  "$ref": "#/$defs/Angle"
                 }
               },
               "additionalProperties": false,
@@ -40742,7 +40704,10 @@
             },
             "references": {
               "description": "Ordered datum references.",
-              "$ref": "#/$defs/DatumReferences"
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DatumReference"
+              }
             }
           },
           "additionalProperties": false,
@@ -40806,7 +40771,7 @@
               "$ref": "#/$defs/GeometricToleranceKind"
             },
             "magnitude": {
-              "description": "Tolerance-zone magnitude.",
+              "description": "Tolerance-zone magnitude. Absent when the source states none or\nthe decoder could not read it.",
               "$ref": "#/$defs/PmiMagnitude"
             },
             "defined_unit": {
@@ -40856,7 +40821,6 @@
           "required": [
             "kind",
             "tolerance",
-            "magnitude",
             "modifiers",
             "zones"
           ]
@@ -40897,7 +40861,7 @@
               }
             },
             "measured": {
-              "description": "The model or view in which the dimension measures.",
+              "description": "The model, view, or sheet in which the dimension measures.",
               "$ref": "#/$defs/MeasuredIn"
             },
             "along": {
@@ -40964,7 +40928,7 @@
               "description": "Images and other assets the presentation shows.",
               "type": "array",
               "items": {
-                "$ref": "#/$defs/Identity"
+                "$ref": "#/$defs/AssetId"
               }
             }
           },
@@ -45949,10 +45913,6 @@
         "parent": {
           "description": "The group this group nests in.",
           "$ref": "#/$defs/ProcessGroupId"
-        },
-        "native_ref": {
-          "description": "The source's own reference to its record.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -46141,10 +46101,6 @@
         "value": {
           "description": "The cache of the definition, in CADIR units.",
           "$ref": "#/$defs/ParameterValue"
-        },
-        "native_ref": {
-          "description": "The source's own reference to its record.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -48514,10 +48470,6 @@
         "content": {
           "description": "What the representation shows. `None` means the document does not\nstate it.",
           "$ref": "#/$defs/RepresentationContent"
-        },
-        "native_ref": {
-          "description": "Format-native object supplying this representation.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -49818,10 +49770,6 @@
         "starts_asleep": {
           "description": "Whether the body starts at rest until a contact or a force wakes it.",
           "type": "boolean"
-        },
-        "native_ref": {
-          "description": "Format-native record supplying this body.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -52590,8 +52538,8 @@
                   "$ref": "#/$defs/Dimension_Angle_ParameterId"
                 },
                 "radius": {
-                  "description": "The bend radius.",
-                  "$ref": "#/$defs/Dimension_PositiveLength_ParameterId"
+                  "description": "The bend radius; an inside radius of 0 is a sharp bend.",
+                  "$ref": "#/$defs/Dimension_NonNegativeLength_ParameterId"
                 },
                 "radius_side": {
                   "description": "Which radius `radius` is.",
@@ -52643,7 +52591,7 @@
                 },
                 "radius": {
                   "description": "The bend radius; `None` takes the governing rule's.",
-                  "$ref": "#/$defs/Dimension_PositiveLength_ParameterId"
+                  "$ref": "#/$defs/Dimension_NonNegativeLength_ParameterId"
                 },
                 "extension": {
                   "description": "How the faces meet the bend.",
@@ -54621,10 +54569,6 @@
           "additionalProperties": {
             "$ref": "#/$defs/SolverValue"
           }
-        },
-        "native_ref": {
-          "description": "Format-native record supplying these settings.",
-          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -61574,7 +61518,7 @@
       "description": "Where tabs are put.",
       "oneOf": [
         {
-          "description": "A number of tabs on each closed contour, evenly spaced.",
+          "description": "A number of tabs on each closed contour, evenly spaced by arc length.",
           "type": "object",
           "properties": {
             "kind": {
@@ -62067,7 +62011,7 @@
           "$ref": "#/$defs/Dimension_Boolean_ParamRef"
         },
         "pass_angle": {
-          "description": "The direction of parallel passes in the operation frame's XY plane,\nfrom its X axis.",
+          "description": "The direction of parallel passes in the operation frame's XY plane,\ncounterclockwise about its +Z axis from its X axis.",
           "$ref": "#/$defs/Dimension_Angle_ParamRef"
         },
         "roughing_pass_count": {
@@ -63016,7 +62960,7 @@
       ]
     },
     "TextureMap2d": {
-      "description": "Neutral two-dimensional texture-coordinate mapping.",
+      "description": "Neutral two-dimensional texture-coordinate mapping.\n\nA texture is read at `offset + R(rotation) · (scale ⊙ (u, v))`, where\n`(u, v)` are the texture coordinates and `R` rotates them counterclockwise.\nA control that is absent is not stated.",
       "type": "object",
       "properties": {
         "map_channel": {
@@ -63052,7 +62996,7 @@
           "format": "double"
         },
         "rotation": {
-          "description": "Counterclockwise texture rotation in radians.",
+          "description": "Counterclockwise rotation of the coordinates in radians.",
           "type": "number",
           "format": "double"
         },
@@ -63089,16 +63033,7 @@
           "$ref": "#/$defs/NonBlankString"
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "u_offset",
-        "v_offset",
-        "u_scale",
-        "v_scale",
-        "rotation",
-        "repeat_u",
-        "repeat_v"
-      ]
+      "additionalProperties": false
     },
     "TextureRef": {
       "description": "One texture asset connected to an appearance shader slot.",
@@ -67164,7 +67099,7 @@
         },
         "radius": {
           "description": "The radius.",
-          "$ref": "#/$defs/Dimension_PositiveLength_ParameterId"
+          "$ref": "#/$defs/Dimension_NonNegativeLength_ParameterId"
         },
         "radius_side": {
           "description": "Which radius `radius` is.",
