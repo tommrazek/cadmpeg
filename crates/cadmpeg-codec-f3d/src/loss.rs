@@ -313,6 +313,8 @@ pub(crate) enum F3dLossCode {
     FaceRecipeMatchWorkExceeded,
     /// A complete Extrude profile boundary uses references to one earlier feature.
     FeatureFaceRecipePriorFeatureAssumed,
+    /// A complete Extrude profile boundary binds compound operands to their feature's faces.
+    FeatureFaceRecipeFeatureSideAssumed,
     /// Ordering one owner scope's Design parameters exceeded its local work cap.
     ParameterOrderBudgetExceeded,
     /// An ASM history span stays opaque because record framing failed.
@@ -1730,6 +1732,7 @@ impl F3dLossCode {
             Self::FeatureFaceRecipePriorFeatureAssumed => {
                 "feature.face-recipe-prior-feature-assumed"
             }
+            Self::FeatureFaceRecipeFeatureSideAssumed => "feature.face-recipe-feature-side-assumed",
             Self::FaceRecipeMatchWorkExceeded => "feature.face-recipe-work-exceeded",
             Self::ParameterOrderBudgetExceeded => "parameter.order-budget-exceeded",
             Self::HistoryRecordFramingFailed => "history.record-framing-failed",
@@ -2827,6 +2830,7 @@ impl F3dLossCode {
             | Self::UnfoldSettingsRuleReferenceAssumed
             | Self::RefoldGroupSourceAssumed
             | Self::FeatureFaceRecipePriorFeatureAssumed
+            | Self::FeatureFaceRecipeFeatureSideAssumed
             | Self::RefoldSourceUnresolved => Severity::Warning,
             Self::SceneOverrideAmbiguous | Self::SceneOverrideUnbound => Severity::Info,
             Self::ScopeOutputOwnerMismatch | Self::ScopeSketchOwnerMismatch => Severity::Warning,
@@ -3802,6 +3806,7 @@ impl F3dLossCode {
             | Self::RecipeSideSearchBudgetExceeded
             | Self::FaceRecipeMatchWorkExceeded
             | Self::FeatureFaceRecipePriorFeatureAssumed
+            | Self::FeatureFaceRecipeFeatureSideAssumed
             | Self::ParameterOrderBudgetExceeded
             | Self::FeatureStoredBodiesEmpty
             | Self::FeatureStoredBodiesRecipeAbsent
@@ -4721,6 +4726,7 @@ mod tests {
                 "feature.recipe-search-budget-exceeded",
                 "feature.face-recipe-work-exceeded",
                 "feature.face-recipe-prior-feature-assumed",
+                "feature.face-recipe-feature-side-assumed",
                 "parameter.order-budget-exceeded",
                 "history.record-framing-failed",
                 "design.body-binding-unresolved",
@@ -5415,6 +5421,12 @@ mod tests {
                 "code {text} is not lowercase kebab"
             );
         }
+    }
+
+    #[test]
+    fn feature_side_profile_assumption_is_a_warning() {
+        let note = F3dLossCode::FeatureFaceRecipeFeatureSideAssumed.note("profile boundary");
+        assert_eq!(note.severity, cadmpeg_ir::report::Severity::Warning);
     }
 
     #[test]

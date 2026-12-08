@@ -65,9 +65,18 @@ fn select_recipe_face(
     operand: &mut crate::records::topology::face::DesignFaceOperand,
     face: i64,
     prior_feature_assumed: bool,
+    feature_side_assumed: bool,
     withdrawals: &mut super::fallback_face::Withdrawals,
 ) {
     operand.resolved_face_slots = vec![face];
+    if feature_side_assumed {
+        withdrawals.losses.push(
+            crate::loss::F3dLossCode::FeatureFaceRecipeFeatureSideAssumed.note(format!(
+                "Face operand {} selects preceding face {face} by a complete counted boundary whose compound operands bind the faces of their feature.",
+                operand.id
+            )),
+        );
+    }
     if prior_feature_assumed {
         withdrawals.losses.push(
             crate::loss::F3dLossCode::FeatureFaceRecipePriorFeatureAssumed.note(format!(
@@ -447,6 +456,29 @@ pub(super) fn bind_historical_face_operand_candidates<'a>(
         recipe_face = recipe_index.resolve_prior_feature(operand);
         prior_feature_assumed = recipe_face.is_some();
     }
+    let mut feature_side_assumed = false;
+    if recipe_face.is_none()
+        && feature_family == Some(crate::design::DesignFeatureFamily::Extrude)
+        && is_profile_operand(operand, scope, operand_groups)
+    {
+        let mut tagged = HashMap::<i64, Vec<i64>>::new();
+        for reference in &operand.recipe_references {
+            if reference.design_reference < 0 || tagged.contains_key(&reference.design_reference) {
+                continue;
+            }
+            let faces =
+                historical_recipe_faces(reference.design_reference, topology, recipe_topologies)?
+                    .iter()
+                    .filter_map(|face| super::body_closures::stable_ref(face.as_str()))
+                    .collect();
+            tagged.insert(reference.design_reference, faces);
+        }
+        let recipe_index = face_recipes.get(topology, super::face_recipe::FaceRecipeIndex::new);
+        recipe_face = recipe_index.resolve_feature_side_lanes(operand, &|reference| {
+            tagged.get(&reference).cloned().unwrap_or_default()
+        });
+        feature_side_assumed = recipe_face.is_some();
+    }
     if scope.kind() == crate::records::feature::scope::DesignFeatureKind::DeleteFace {
         operand.resolved_face_slots = recipe_face.into_iter().collect();
         return Ok(());
@@ -468,7 +500,13 @@ pub(super) fn bind_historical_face_operand_candidates<'a>(
     let Some(changed_faces) = face_changes_across_state_chain(state, previous_state_id, states)
     else {
         if let Some(face) = recipe_face {
-            select_recipe_face(operand, face, prior_feature_assumed, withdrawals);
+            select_recipe_face(
+                operand,
+                face,
+                prior_feature_assumed,
+                feature_side_assumed,
+                withdrawals,
+            );
         }
         return Ok(());
     };
@@ -806,7 +844,13 @@ pub(super) fn bind_historical_face_operand_candidates<'a>(
         }
     }
     if let Some(face) = recipe_face {
-        select_recipe_face(operand, face, prior_feature_assumed, withdrawals);
+        select_recipe_face(
+            operand,
+            face,
+            prior_feature_assumed,
+            feature_side_assumed,
+            withdrawals,
+        );
     }
     if feature_family == Some(crate::design::DesignFeatureFamily::Extrude)
         && operand.resolved_face_slots.is_empty()

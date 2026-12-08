@@ -84,3 +84,17 @@ fn a_direct_scope_operand_is_not_a_profile_member() {
 }
 
 mod prior_feature;
+
+#[test]
+fn a_feature_side_profile_selection_charges_its_assumption() {
+    let mut operand = operand();
+    let mut withdrawals = crate::history::fallback_face::Withdrawals::default();
+    super::select_recipe_face(&mut operand, 100, false, true, &mut withdrawals);
+    assert_eq!(operand.resolved_face_slots, vec![100]);
+    assert_eq!(withdrawals.losses, vec![
+        crate::loss::F3dLossCode::FeatureFaceRecipeFeatureSideAssumed.note(format!(
+            "Face operand {} selects preceding face 100 by a complete counted boundary whose compound operands bind the faces of their feature.",
+            operand.id
+        ))
+    ]);
+}

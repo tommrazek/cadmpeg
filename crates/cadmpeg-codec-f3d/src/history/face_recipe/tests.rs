@@ -437,7 +437,7 @@ fn a_candidate_face_without_a_complete_boundary_vetoes_the_group() {
     let index = FaceRecipeIndex::new(&topology);
     assert!(!index.boundaries.contains_key(&104));
     assert_eq!(index.resolve(&operand), Some(100));
-    let mut recipe = index.prepare(&operand, false).unwrap();
+    let mut recipe = index.prepare(&operand, false, None).unwrap();
     recipe.candidates.insert(104);
     assert_eq!(index.resolve_prepared_boundary(recipe, false), None);
 }
@@ -785,7 +785,7 @@ fn counted_shell_program_binds_a_one_clause_closed_edge_loop() {
     operand.recipe_program = vec![0, -1, 1];
     operand.recipe_program.extend_from_slice(&node.program);
     operand.recipe_nodes = vec![node];
-    let recipe = index.prepare(&operand, false).unwrap();
+    let recipe = index.prepare(&operand, false, None).unwrap();
     assert_eq!(recipe.nodes[0].prelude[1], 1);
     assert_eq!(recipe.candidates, BTreeSet::from([100]));
     assert!(index.node_matches(recipe.nodes[0], 20, &recipe.lanes));
@@ -902,4 +902,76 @@ fn prior_feature_references_require_bound_face_lanes() {
         FaceRecipeIndex::new(&topology).resolve_prior_feature(&operand),
         None
     );
+}
+
+fn feature_side_operand() -> DesignFaceOperand {
+    let mut operand = operand();
+    for reference in &mut operand.recipe_references[1..] {
+        reference.design_reference = 7;
+        reference.candidate_faces.clear();
+    }
+    operand
+}
+
+fn feature_faces(reference: i64) -> Vec<i64> {
+    if reference == 7 {
+        vec![100, 101, 102, 103]
+    } else {
+        Vec::new()
+    }
+}
+
+#[test]
+fn unbound_lanes_take_the_faces_their_feature_tags() {
+    let topology = topology();
+    let operand = feature_side_operand();
+    let index = FaceRecipeIndex::new(&topology);
+    assert_eq!(index.resolve(&operand), None);
+    assert_eq!(
+        index.resolve_feature_side_lanes(&operand, &feature_faces),
+        Some(100)
+    );
+}
+
+#[test]
+fn feature_side_lanes_require_one_bound_lane() {
+    let topology = topology();
+    let mut operand = feature_side_operand();
+    operand.recipe_references[0].candidate_faces.clear();
+    operand.recipe_references[0].design_reference = 8;
+    assert_eq!(
+        FaceRecipeIndex::new(&topology).resolve_feature_side_lanes(&operand, &feature_faces),
+        None
+    );
+}
+
+#[test]
+fn feature_side_lanes_refuse_negative_references_and_missing_nodes() {
+    let topology = topology();
+    let index = FaceRecipeIndex::new(&topology);
+    let mut operand = feature_side_operand();
+    operand.recipe_references[1].design_reference = -7;
+    assert_eq!(
+        index.resolve_feature_side_lanes(&operand, &feature_faces),
+        None
+    );
+    let mut operand = feature_side_operand();
+    operand.recipe_nodes.pop();
+    assert_eq!(
+        index.resolve_feature_side_lanes(&operand, &feature_faces),
+        None
+    );
+}
+
+#[test]
+fn feature_side_lanes_need_one_node_per_boundary_edge() {
+    assert!(super::perfect_assignment(&[
+        vec![true, true],
+        vec![true, false]
+    ]));
+    assert!(!super::perfect_assignment(&[
+        vec![true, false],
+        vec![true, false]
+    ]));
+    assert!(!super::perfect_assignment(&[vec![true, true]]));
 }
