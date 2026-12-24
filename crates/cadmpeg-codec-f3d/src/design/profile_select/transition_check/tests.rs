@@ -71,6 +71,8 @@ fn stored(outline: &[usize], named: &[usize], closed: &[usize], complete: bool) 
         closed: closed.iter().copied().map(disc).collect(),
         complete,
         absent: false,
+        coincident: Vec::new(),
+        open: false,
     }
 }
 
