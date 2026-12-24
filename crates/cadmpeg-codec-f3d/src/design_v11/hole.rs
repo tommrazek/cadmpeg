@@ -254,6 +254,7 @@ fn positions(point: Option<&DesignHoleConstruction>, source: &mut Source<'_>) ->
                 })
                 .collect::<Option<Vec<Construction<_>>>>()
         });
+    let placed = placed.or_else(|| face_point(point?, source));
     let Some(mut placed) = placed else {
         return HolePositions::Points {
             points: source.unread("the positions"),
@@ -271,6 +272,32 @@ fn positions(point: Option<&DesignHoleConstruction>, source: &mut Source<'_>) ->
         _ => source.unstated("the distances of a position"),
     }
     HolePositions::Placed(placed)
+}
+
+/// The entry point of a face-point Hole whose one point record lies on the
+/// plane face that its sole input selects, away from the carrier position,
+/// when the carrier direction is the normal of that face.
+fn face_point(
+    point: &DesignHoleConstruction,
+    source: &Source<'_>,
+) -> Option<Vec<Construction<kinds::Point>>> {
+    let (location, face) = point.off_carrier_face_point()?;
+    let plane = source.read.operand_face_plane(source.scope, face)?;
+    let tolerances = source.read.tolerances;
+    let [x, y, z] = location.position.map(|value| value.get() * MM_PER_CM);
+    let entry = Point3::new(x, y, z);
+    let normal = Vector3::from(plane.normal);
+    let direction = Vector3::new(
+        point.direction[0].get(),
+        point.direction[1].get(),
+        point.direction[2].get(),
+    );
+    let on_plane =
+        entry.vector_from(plane.origin.get()).dot(normal).abs() <= tolerances.linear.get();
+    let along_normal =
+        direction.cross(normal).norm() <= tolerances.angular.get().sin() * direction.norm();
+    let entry = FinitePoint3::new(entry).filter(|_| on_plane && along_normal)?;
+    Some(vec![Construction::new(Vec::new(), Some(entry))])
 }
 
 /// The edges that point records place the hole on, or at the center of.

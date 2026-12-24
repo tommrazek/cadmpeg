@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::design_v11::body::tests::{
-    edge_at, entity, face_operand_draft, group, names, reference, scope, scope_at, state, Document,
-    Stated, SCOPE, STREAM,
+    edge_at, entity, face_at as plane_face_at, face_operand, face_operand_draft, group, names,
+    reference, scope, scope_at, state, Document, Stated, SCOPE, STREAM,
 };
 use crate::records::dimensions::DesignRecipeReference;
 use crate::records::feature::hole::{DesignHoleEdge, DesignHoleExtent, DesignHoleStandard};
@@ -658,6 +658,62 @@ fn a_point_record_on_an_edge_states_the_edge_and_the_place_on_it() {
         let stated = edge_document(11, fraction).stated();
         assert!(stated.marked && stated.lost("the place of a position on its edge"));
         assert_eq!(input(&stated), (Relation::Coincident, None));
+    }
+}
+
+/// A hole whose one point record, of `reference_type`, lies at (15, 25, 30)
+/// mm, away from the carrier position, on the face that the operand at
+/// record 101 selects: the face slot 7 of the state before the hole, on the
+/// plane at height `z`.
+fn face_point_document(reference_type: u32, z: f64) -> Document {
+    let mut document = document(extent());
+    document
+        .records
+        .design_face_operands
+        .push(face_operand(101, 7));
+    let scope = &mut document.records.design_parameter_scopes[0];
+    scope
+        .try_edit(|draft| {
+            draft.previous_history_state_id = Some(4);
+            draft.layout_fixture_tail();
+        })
+        .unwrap();
+    scope.input_states = vec![state(4, vec![plane_face_at(7, z)])];
+    let DesignScopePayloadMut::Hole(slot) = scope.payload_mut() else {
+        panic!("hole scope")
+    };
+    let location = &mut slot.point.as_mut().unwrap().locations[0];
+    location.reference_type = reference_type;
+    location.position = crate::test_support::reals([1.5, 2.5, 3.0]);
+    location.face = Some(101);
+    document
+}
+
+/// f3d.md: a face-point carrier places its Hole at a point record on a face
+/// when the face is a plane that holds the point and whose normal is the
+/// carrier direction.
+#[test]
+fn a_point_record_on_a_plane_face_places_the_hole_away_from_the_carrier() {
+    let stated = face_point_document(6, 30.0).stated();
+    assert!(stated.complete(), "{:?}", stated.losses);
+    let HolePositions::Placed(points) = &hole(&stated).positions else {
+        panic!("expected a placed point")
+    };
+    let [point] = points.as_slice() else {
+        panic!("expected one point")
+    };
+    assert_eq!(
+        point.resolved,
+        FinitePoint3::new(Point3::new(15.0, 25.0, 30.0))
+    );
+    assert!(point.inputs.is_empty());
+    for unplaced in [face_point_document(6, 25.0), face_point_document(12, 30.0)] {
+        let stated = unplaced.stated();
+        assert!(matches!(
+            hole(&stated).positions,
+            HolePositions::Points { .. }
+        ));
+        assert!(stated.lost("the positions"));
     }
 }
 

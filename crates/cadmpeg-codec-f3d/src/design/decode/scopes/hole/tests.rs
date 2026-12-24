@@ -547,6 +547,34 @@ fn hole_locations_read_the_edge_of_a_center_and_of_a_point_on_an_edge() {
     );
 }
 
+#[test]
+fn hole_locations_read_the_face_of_a_point_on_a_face() {
+    let (mut bytes, mut scope, _, _) = hole_point_stream();
+    let position = [1.0, 1.5, 2.0];
+    with_point_records(
+        &mut scope,
+        &mut bytes,
+        &[(70, position, 6), (71, position, 17)],
+    );
+    let records = crate::design::test_support::indexed_record_offsets_for_test(&bytes);
+    let faces: Vec<_> = exact_hole_construction(
+        &bytes,
+        &records,
+        &scope,
+        &StreamTypes::from_iter([
+            (55_u64, (POINT_DIRECTION_TYPE_GUID, 4)),
+            (70_u64, (super::POINT_DATA_TYPE_GUID, 3)),
+            (71_u64, (super::POINT_DATA_TYPE_GUID, 3)),
+        ]),
+    )
+    .expect("hole carrier with its point records")
+    .locations
+    .into_iter()
+    .map(|location| location.face)
+    .collect();
+    assert_eq!(faces, [Some(90), None]);
+}
+
 /// One reconstructed plane record, which has one indexed header: an empty
 /// record name, the extent minima, a zero byte, the origin, the u axis, the v
 /// axis, and the extent maxima.

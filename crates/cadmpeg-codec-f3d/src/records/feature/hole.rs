@@ -64,6 +64,7 @@ cadmpeg_core::named_optional_field!(
 );
 cadmpeg_core::named_optional_field!(deserialize_location_plane, DesignHolePlane, "plane");
 cadmpeg_core::named_optional_field!(deserialize_location_edge, DesignHoleEdge, "edge");
+cadmpeg_core::named_optional_field!(deserialize_location_face, u32, "face");
 cadmpeg_core::named_optional_field!(deserialize_edge_fraction, Located<FiniteReal>, "fraction");
 cadmpeg_core::named_optional_field!(
     deserialize_extent_leading_word,
@@ -121,6 +122,8 @@ const POINT_DATA_SKETCH_POINT: u32 = 10;
 const POINT_DATA_PLANE_POINT: u32 = 12;
 /// Point-data `refType` of a point on a face or reconstructed plane.
 const POINT_DATA_HOST_POINT: u32 = 17;
+/// Point-data `refType` of a point on the face that its sole input selects.
+pub(crate) const POINT_DATA_FACE_POINT: u32 = 6;
 /// Point-data `refType` of the center of a circular edge.
 pub(crate) const POINT_DATA_EDGE_CENTER: u32 = 5;
 /// Point-data `refType` of a point at a fraction of an edge.
@@ -171,6 +174,14 @@ pub(crate) struct DesignHoleLocation {
         deserialize_with = "deserialize_location_edge"
     )]
     pub(crate) edge: Option<DesignHoleEdge>,
+    /// Face selection record that the sole input of a `refType` 6 record
+    /// names.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_location_face"
+    )]
+    pub(crate) face: Option<u32>,
 }
 
 /// Edge that a Hole point record places its point on, or at the center of.
@@ -442,6 +453,20 @@ impl DesignHoleConstruction {
     /// Whether the carrier states that sketch-point records place the Hole.
     pub(crate) fn placed_by_sketch_points(&self) -> bool {
         self.reference_type == HOLE_CARRIER_SKETCH_POINTS
+    }
+
+    /// The one point record of a face-point carrier that lies on the face its
+    /// sole input selects, away from the carrier position, with that face
+    /// selection record.
+    pub(crate) fn off_carrier_face_point(&self) -> Option<(&DesignHoleLocation, u32)> {
+        let [location] = self.locations.as_slice() else {
+            return None;
+        };
+        let face = location.face?;
+        (self.reference_type == HOLE_CARRIER_FACE_POINT
+            && location.reference_type == POINT_DATA_FACE_POINT
+            && !hole_position_matches(&self.position, &location.position.map(FiniteReal::get)))
+        .then_some((location, face))
     }
 
     pub(crate) fn placed_at_face_point(&self) -> bool {
